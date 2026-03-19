@@ -346,38 +346,79 @@ function showResults() {
     });
 }
 
-function downloadCSV() {
+// Google Apps Script Web App URL (여기에 복사한 URL을 붙여넣으세요)
+// 예: "https://script.google.com/macros/s/AKfycb.../exec"
+const GOOGLE_SCRIPT_URL = "여기에_웹앱_URL을_붙여넣으세요";
+
+function saveToGoogleSheets() {
     if (resultsData.length === 0) {
         alert("저장할 데이터가 없습니다.");
         return;
     }
-    
-    // Create CSV header
-    let csvContent = "\uFEFF"; // Add BOM for UTF-8 Excel compatibility
-    csvContent += "Participant,Phase,Trial,Word(KR),Word(EN),Language,Congruency,Ink_Color,Response_Color,Correct,RT(ms)\n";
-    
-    // Add rows
-    resultsData.forEach(row => {
-        const lang = row.isKorean ? "Korean" : "English";
-        const congStr = row.isCongruent ? "Congruent" : "Incongruent";
-        const correctStr = !row.error ? "1" : "0";
-        csvContent += `${row.participant},${row.phase},${row.trial},${row.wordKr},${row.wordEn},${lang},${congStr},${row.inkColor},${row.responseColor},${correctStr},${row.rt}\n`;
+
+    if (GOOGLE_SCRIPT_URL === "여기에_웹앱_URL을_붙여넣으세요") {
+        alert("구글 스프레드시트와 연결되지 않았습니다. script.js 파일에서 GOOGLE_SCRIPT_URL을 설정해주세요.");
+        return;
+    }
+
+    const saveBtn = document.getElementById('save-btn');
+    if (saveBtn) {
+        saveBtn.textContent = "저장 중...";
+        saveBtn.disabled = true;
+        saveBtn.style.opacity = "0.7";
+        saveBtn.style.cursor = "not-allowed";
+    }
+
+    // 데이터를 서버로 보낼 형식으로 정리
+    const payload = resultsData.map(row => {
+        return {
+            participant: row.participant,
+            phase: row.phase,
+            trial: row.trial,
+            wordKr: row.wordKr,
+            wordEn: row.wordEn,
+            language: row.isKorean ? "Korean" : "English",
+            congruency: row.isCongruent ? "Congruent" : "Incongruent",
+            inkColor: row.inkColor,
+            responseColor: row.responseColor,
+            correct: !row.error ? "1" : "0",
+            rt: row.rt
+        };
     });
-    
-    // Create download link
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    
-    const today = new Date();
-    const dateStr = `${today.getFullYear()}${(today.getMonth()+1).toString().padStart(2,'0')}${today.getDate().toString().padStart(2,'0')}`;
-    link.setAttribute("download", `Stroop_${participantId}_${dateStr}.csv`);
-    
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+
+    // fetch를 사용하여 POST 요청 전송 (text/plain으로 CORS preflight 우회)
+    fetch(GOOGLE_SCRIPT_URL, {
+        method: "POST",
+        headers: {
+            "Content-Type": "text/plain;charset=utf-8",
+        },
+        body: JSON.stringify(payload)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === "success") {
+            alert("데이터가 성공적으로 구글 스프레드시트에 저장되었습니다!");
+            if (saveBtn) saveBtn.textContent = "저장 완료";
+        } else {
+            alert("저장 실패: " + data.message);
+            if (saveBtn) {
+                saveBtn.textContent = "스프레드시트에 저장";
+                saveBtn.disabled = false;
+                saveBtn.style.opacity = "1";
+                saveBtn.style.cursor = "pointer";
+            }
+        }
+    })
+    .catch(error => {
+        console.error("Error!", error);
+        alert("오류가 발생했습니다. 개발자 도구의 콘솔을 확인하세요.");
+        if (saveBtn) {
+            saveBtn.textContent = "스프레드시트에 저장";
+            saveBtn.disabled = false;
+            saveBtn.style.opacity = "1";
+            saveBtn.style.cursor = "pointer";
+        }
+    });
 }
 
 // Ensure the page is ready
